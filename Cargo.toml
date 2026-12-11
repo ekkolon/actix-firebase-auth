@@ -34,7 +34,7 @@ name = "server"
 path = "examples/server.rs"
 
 [dependencies]
-actix-web = "4"
+actix-web = { version = "4", default-features = false }
 actix-web-httpauth = "0.8.2"
 base64 = "0.22.1"
 email_address = "0.2.9"
@@ -48,6 +48,7 @@ tracing = "0.1.41"
 url = { version = "2.5.4", default-features = false, features = ["serde"] }
 
 [dev-dependencies]
+actix-web = { version = "4", default-features = false, features = ["macros"] }
 actix-rt = "2.10.0"
 httpmock = "0.7.0"
 openssl = { version = "0.10.73", features = [] }

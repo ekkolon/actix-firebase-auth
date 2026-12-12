@@ -37,13 +37,13 @@ async fn main() -> std::io::Result<()> {
     .await
 }
 
-// Protected route — requires a valid Firebase ID token
+/// Protected route — requires a valid Firebase ID token
 #[get("/protected")]
 async fn protected(user: FirebaseUser) -> impl Responder {
     HttpResponse::Ok().json(user)
 }
 
-// Returns the authenticated user's info, or null if unauthenticated
+/// Returns the authenticated user's info, or null if unauthenticated
 #[get("/whoami")]
 async fn whoami(user: Option<FirebaseUser>) -> impl Responder {
     match user {

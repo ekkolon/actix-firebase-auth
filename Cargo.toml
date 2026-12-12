@@ -8,7 +8,7 @@ repository = "https://github.com/ekkolon/actix-firebase-auth"
 license = "MIT OR Apache-2.0"
 categories = ["web-programming", "authentication"]
 keywords = ["actix", "firebase", "auth", "jwt", "jwk"]
-rust-version = "1.82"
+rust-version = "1.89"
 include = [
     "src/**/*",
     "Cargo.toml",
@@ -68,7 +68,7 @@ strip = true
 # https://doc.rust-lang.org/rustc/lints/listing/allowed-by-default.html#allowed-by-default-lints
 unsafe_code = "warn"
 unsafe_op_in_unsafe_fn = "warn"
-missing-abi = "warn"
+missing_abi = "warn"
 missing_docs = "warn"
 
 [lints.clippy]

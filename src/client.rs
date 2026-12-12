@@ -85,7 +85,7 @@ impl FirebaseAuth {
         });
 
         let mut handler = self.handler.lock().unwrap();
-        *handler = Box::new(task);
+        **handler = task;
     }
 
     /// Fetches the latest public keys from the identity provider and parses cache-control headers.

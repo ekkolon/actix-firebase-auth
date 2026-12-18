@@ -3,48 +3,27 @@
 use actix_web::{http::StatusCode, HttpResponse, ResponseError};
 use thiserror::Error;
 
-/// Represents an error encountered when working with Firebase Identity Provider (`IdP`) claims.
+/// A linked identity required by the application is unavailable.
 ///
-/// This error type is typically used when extracting provider-specific identity information
-/// (e.g., a Google user ID from the `firebase.identities` map in a Firebase ID token).
+/// Returning this error from an Actix handler produces `403 Forbidden`.
 #[derive(Debug, Error)]
 pub enum FirebaseIdpError {
-    /// Occurs when the expected identity provider claims are missing from the Firebase ID token.
-    ///
-    /// For example, if a token was issued via "google.com" login, but no corresponding
-    /// Google user ID is found in the `firebase.identities` field, this variant is returned.
-    ///
-    /// # Example
-    /// A decoded token's `firebase.identities` might look like:
-    /// ```json
-    /// {
-    ///     "google.com": ["123456789012345678901"]
-    /// }
-    /// ```
-    /// If the "google.com" key is missing or contains an invalid value, this error is returned.
-    ///
-    /// # Fields
-    /// - `provider`: The expected identity provider (e.g., `"google.com"`, `"github.com"`).
+    /// The provider entry is missing or has no usable account ID.
     #[error(
         "Firebase ID token is missing `{provider}` identity provider claims"
     )]
     MissingIdpClaims {
-        /// The Firebase identity provider that was expected but not found in the token.
+        /// Name of the requested identity provider.
         provider: &'static str,
     },
 }
 
 impl ResponseError for FirebaseIdpError {
     fn error_response(&self) -> HttpResponse {
-        HttpResponse::build(self.status_code()).json(self.to_string())
+        HttpResponse::Forbidden().finish()
     }
 
     fn status_code(&self) -> StatusCode {
-        match self {
-            FirebaseIdpError::MissingIdpClaims { .. } => {
-                // Server failed to parse Firebase IdP claims
-                StatusCode::UNAUTHORIZED
-            }
-        }
+        StatusCode::FORBIDDEN
     }
 }

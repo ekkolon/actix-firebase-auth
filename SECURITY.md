@@ -1,33 +1,19 @@
-# Security Policy
+# Security policy
 
-Thank you for using or contributing to **actix-firebase-auth**. Ensuring the security of our project and its users is a top priority.
+## Report a vulnerability
 
-Please review the following guidelines for reporting security issues.
+Email [ekkolon@proton.me](mailto:ekkolon@proton.me) privately.
+Please keep details out of public issues and pull requests while the report
+is under review.
 
-## Reporting a Security Issue
-
-If you discover a security vulnerability, please follow these steps to help us address it:
-
-1. **Do Not** disclose the issue publicly.
-
-2. **Contact Us Privately:** To report a security issue, please send an email to [ekkolon@proton.me](mailto:ekkolon@proton.me).
-
-3. **Provide Details:** When reporting, please include details about the vulnerability and steps to reproduce it.
-
-4. **Be Patient:** We will acknowledge your report and work to address it as quickly as possible. We'll keep you updated on our progress.
-
-## Supported Versions
-
-Security updates are prioritized for the latest release. It's essential to keep your dependencies up to date.
+Include the crate version or commit, enabled features, expected behavior,
+observed behavior and a minimal reproduction. Use synthetic claims or
+emulator fixtures. Remove real ID tokens, private keys, credentials and
+personal information from code and logs.
 
 ## Scope
 
-This security policy applies to the **actix-firebase-auth** project. Security issues in our dependencies or related projects should be reported to their maintainers.
-
-## Contact
-
-If you have any questions or need to contact us for reasons other than security, please send an email to [ekkolon@proton.me](mailto:ekkolon@proton.me).
-
-We appreciate your cooperation in helping keep **actix-firebase-auth** secure for everyone.
-
-Thank you for your support and contributions!
+This policy covers `actix-firebase-auth`. Security updates are prioritized
+for the latest release. Report issues specific to a dependency to its
+maintainers. If an issue also affects this crate, describe the affected
+code path in your report.

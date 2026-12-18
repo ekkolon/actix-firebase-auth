@@ -5,6 +5,6 @@ mod verifier;
 
 pub use error::*;
 
-pub use config::*;
-pub use key::*;
-pub use verifier::*;
+pub(crate) use config::*;
+pub(crate) use key::*;
+pub(crate) use verifier::*;

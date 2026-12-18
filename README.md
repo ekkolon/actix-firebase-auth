@@ -1,78 +1,95 @@
 # actix-firebase-auth
 
-Lightweight Firebase Authentication integration for [Actix Web](https://actix.rs/docs).
+Verify Firebase ID tokens in [Actix Web](https://actix.rs/) handlers.
+Add `FirebaseUser` to a handler to require a Bearer token and read the user's UID.
 
-## ✨ Features
+[API reference](https://docs.rs/actix-firebase-auth) · [Example server](https://github.com/ekkolon/actix-firebase-auth/blob/main/examples/server.rs) · [Migration notes](https://github.com/ekkolon/actix-firebase-auth/blob/main/CHANGELOG.md)
 
-This crate provides an easy way to **verify Firebase ID tokens** and **extract authenticated users** in Actix Web applications. It includes:
+## Installation
 
-- An Actix-compatible extractor to **automatically validate** and inject `FirebaseUser` into request handlers
+Requires Rust 1.89 or later and Actix Web 4.
 
-- A strongly-typed interface to access decoded Firebase claims
-
-- Optional feature flags for **Identity Provider** (**IdP**) helpers, such as support for extracting Google-specific identity claims (`idp-google`)
-
-- Errors are mapped to appropriate HTTP status codes using Actix’s error conventions
-
-- Authentication failures include the [WWW-Authenticate](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/WWW-Authenticate) header in the response, as specified by [RFC 7235](https://datatracker.ietf.org/doc/html/rfc7235#section-4.1), to ensure compatibility with HTTP authentication standards.
-
-## 📦 Installation
-
-```bash
-cargo add actix-firebase-auth
+```sh
+cargo add actix-web@4 actix-firebase-auth
 ```
 
-## 🚀 Usage
+The default `openssl` feature uses the platform's native TLS backend.
+For Rustls, use these commands instead.
 
-The `FirebaseUser` struct implements Actix Web’s [FromRequest](https://docs.rs/actix-web/latest/actix_web/trait.FromRequest.html) trait, allowing seamless extraction directly within route handlers. When a route expects a `FirebaseUser`, the middleware automatically attempts to verify the Firebase ID token from the `Authorization` header.
-
-If verification fails - due to a missing token, expiration, or invalid signature - the request is rejected with a `401 Unauthorized` response, ensuring protected routes remain secure by default.
-
-### 💡 Example
-
-See the [examples/server.rs](/examples/server.rs) for a minimal Actix Web server.
-
-To run this example:
-
-```bash
-cargo run --example server
+```sh
+cargo add actix-web@4
+cargo add actix-firebase-auth --no-default-features --features rustls
 ```
 
-Make sure to include a valid Firebase ID token in the `Authorization` header when calling protected endpoints:
+## Protect a route
 
-```http
-GET /protected HTTP/1.1
-Host: api.example.com
-Authorization: Bearer <Firebase_ID_Token>
+Replace `your-project-id` with your Firebase project ID. Create the verifier
+once before starting the server so all workers share Google's signing keys.
+
+```rust,no_run
+use actix_firebase_auth::{FirebaseAuth, FirebaseUser};
+use actix_web::{web, App, HttpServer};
+use std::io;
+
+async fn protected(user: FirebaseUser) -> String {
+    user.sub
+}
+
+#[actix_web::main]
+async fn main() -> io::Result<()> {
+    let auth = FirebaseAuth::new("your-project-id")
+        .await
+        .map_err(io::Error::other)?;
+    let auth = web::Data::new(auth);
+
+    HttpServer::new(move || {
+        App::new()
+            .app_data(auth.clone())
+            .route("/protected", web::get().to(protected))
+    })
+    .bind(("127.0.0.1", 8080))?
+    .run()
+    .await
+}
 ```
 
-## 🧪 Testing
+Set `FIREBASE_ID_TOKEN` to a current ID token from the Firebase client SDK,
+then call the route. Use HTTPS outside local development.
 
-The crate includes a test suite covering:
-
-- Emulator behavior
-- Invalid tokens and malformed input
-- Valid RS256 JWTs with mocked keys
-
-To run the tests:
-
-```bash
-cargo test
+```sh
+curl -i -H "Authorization: Bearer $FIREBASE_ID_TOKEN" http://127.0.0.1:8080/protected
 ```
 
-## 🔗 Similar Projects
+The handler returns the UID. The extractor responds with `401` for missing
+or invalid credentials and `503` if cached keys expire during an outage.
+Use `FirebaseUser` directly on protected routes. Actix converts extraction
+errors to `None` for `Option<FirebaseUser>`.
 
-This crate is a hard-fork of [firebase-auth](https://github.com/trchopan/firebase-auth), rewritten for better compatibility within the [Actix Web](https://actix.rs/docs) ecosystem.
+## What the verifier checks
 
-## ⚖️ License
+`FirebaseAuth::new` fetches Google's public keys and starts a background
+refresh task. Initialization fails if the first fetch fails.
 
-Licensed under either of
+For each request, the extractor verifies the RS256 signature with a cached
+key and checks the audience, issuer, subject and timestamps.
 
-- [MIT license](https://spdx.org/licenses/MIT.html) (see [LICENSE-MIT](/LICENSE-MIT)) or
-- [Apache License, Version 2.0](https://spdx.org/licenses/Apache-2.0.html) (see [LICENSE-APACHE](/LICENSE-APACHE))
+Your application decides what the user may access. In multi-tenant apps,
+check `user.firebase.tenant` against the expected tenant before using the UID.
+The verifier does not check revocation or whether an account is disabled.
 
-at your discretion.
+For local tests, enable `emulator` and call `FirebaseAuth::new_emulator`.
+**This accepts unsigned tokens.** Setting `FIREBASE_AUTH_EMULATOR_HOST`
+alone never enables emulator mode.
 
-## 🤝 Contributions
+## License and contributions
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+Originally forked from [firebase-auth](https://github.com/trchopan/firebase-auth).
+Licensed under [MIT](https://github.com/ekkolon/actix-firebase-auth/blob/main/LICENSE-MIT)
+or [Apache-2.0](https://github.com/ekkolon/actix-firebase-auth/blob/main/LICENSE-APACHE)
+at your discretion. See the [security policy](https://github.com/ekkolon/actix-firebase-auth/security/policy)
+to report a security issue privately.
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in this work by you, as defined in the Apache-2.0
+license, shall be dual licensed as above, without any additional terms or
+conditions.

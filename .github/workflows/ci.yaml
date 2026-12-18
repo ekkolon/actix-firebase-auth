@@ -21,6 +21,8 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
       - name: cargo build
         run: cargo b --workspace --all-targets --all-features
+      - name: Verify packaged sources
+        run: bash .github/scripts/check-package.sh "$GITHUB_SHA"
   cargo-fmt:
     name: Cargo fmt
     runs-on: ubuntu-latest
@@ -82,7 +84,15 @@ jobs:
         with:
           tool: cargo-nextest
       - name: Cargo test
-        run: cargo nextest run --workspace --all-targets --all-features --no-tests=pass
+        env:
+          FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099"
+        run: cargo nextest run --workspace --all-targets --all-features
+      - name: Test the default configuration
+        run: cargo test --lib
+      - name: Test Rustls and Google identity helpers
+        run: cargo test --no-default-features --features rustls,idp-google --lib
+      - name: Test without a TLS backend
+        run: cargo test --no-default-features --lib
   typos-cli:
     name: typos
     runs-on: ubuntu-latest

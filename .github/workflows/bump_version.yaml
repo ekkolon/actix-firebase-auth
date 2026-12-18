@@ -1,7 +1,13 @@
 name: Bump Version
 on:
   workflow_call:
+    outputs:
+      revision:
+        value: ${{ jobs.bump-version.outputs.revision }}
     inputs:
+      revision:
+        type: string
+        required: true
       crate-version:
         type: string
         required: true
@@ -13,37 +19,51 @@ on:
         type: string
 permissions:
   contents: write
-env:
-  GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-  GPG_PRIVATE_KEY_PASSPHRASE: ${{ secrets.GPG_PRIVATE_KEY_PASSPHRASE }}
 jobs:
   bump-version:
+    outputs:
+      revision: ${{ steps.head.outputs.revision }}
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.ref }}
+      - name: Require the expected branch head
+        env:
+          EXPECTED: ${{ inputs.revision || github.sha }}
+        run: |
+          test "$GITHUB_REF_TYPE" = branch
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
       - name: Install stable toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: actions/checkout@v4
-      - run: git pull
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
       - name: Install cargo-bump
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
         with:
           tool: cargo-bump
       - name: Run cargo bump
-        run: cargo bump ${{ inputs.crate-version }}
+        env:
+          VERSION: ${{ inputs.crate-version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.-]+)?([+][0-9A-Za-z.-]+)?$ ]]
+          cargo bump "$VERSION"
       - name: "Import GPG key"
         id: import-gpg
-        uses: crazy-max/ghaction-import-gpg@v6
+        uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6
         with:
-          gpg_private_key: ${{ env.GPG_PRIVATE_KEY }}
-          passphrase: ${{ env.GPG_PRIVATE_KEY_PASSPHRASE }}
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.GPG_PRIVATE_KEY_PASSPHRASE }}
           git_user_signingkey: true
           git_commit_gpgsign: true
       - name: "Commit and push changes"
-        uses: stefanzweifel/git-auto-commit-action@v5
+        uses: stefanzweifel/git-auto-commit-action@b863ae1933cb653a53c021fe36dbb774e1fb9403 # v5
         with:
+          skip_fetch: true
+          skip_checkout: true
           commit_author: "${{ steps.import-gpg.outputs.name }} <${{ steps.import-gpg.outputs.email }}>"
           commit_user_name: ${{ steps.import-gpg.outputs.name }}
           commit_user_email: ${{ steps.import-gpg.outputs.email }}
           commit_message: "build: bump version to ${{ inputs.crate-version }}"
+      - name: Record resulting revision
+        id: head
+        run: echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

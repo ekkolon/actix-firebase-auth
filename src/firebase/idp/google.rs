@@ -2,18 +2,35 @@ use super::FirebaseIdpError;
 use crate::firebase::user::FirebaseUser;
 
 use serde::{Deserialize, Serialize};
-use std::ops::Deref;
+use std::{fmt, ops::Deref};
 
 const GOOGLE_IDP_NAME: &str = "Google";
 
-/// Identity Provider ID used by `Firebase` for Google sign-ins.
+/// Key for Google accounts in [`FirebaseProvider::identities`](crate::FirebaseProvider::identities).
 pub const GOOGLE_IDP_ID: &str = "google.com";
 
-/// Wrapper for a Google-specific user ID, extracted from a `Firebase` ID token.
+/// The first Google account ID linked to a Firebase user.
 ///
-/// This is the unique identifier assigned by Google for the user (e.g., their Google account UID).
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+/// Requires `idp-google`. A linked account does not establish how the user
+/// signed in. For that, check [`FirebaseProvider::sign_in_provider`](crate::FirebaseProvider::sign_in_provider).
+///
+/// # Examples
+///
+/// ```
+/// use actix_firebase_auth::{FirebaseUser, GoogleUserId, Result};
+///
+/// fn linked_account(user: &FirebaseUser) -> Result<GoogleUserId> {
+///     GoogleUserId::try_from(user)
+/// }
+/// ```
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub struct GoogleUserId(String);
+
+impl fmt::Debug for GoogleUserId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("GoogleUserId([redacted])")
+    }
+}
 
 impl GoogleUserId {
     /// Returns the inner Google ID string.
@@ -35,23 +52,23 @@ impl TryFrom<&FirebaseUser> for GoogleUserId {
     /// Attempts to extract the Google user ID from a `FirebaseUser`.
     ///
     /// # Errors
-    /// Returns `FirebaseIdpError` if no Google identity is linked to the user.
+    /// Returns [`crate::Error::IdpError`] if the first ID is missing, blank or malformed.
     fn try_from(firebase_user: &FirebaseUser) -> Result<Self, Self::Error> {
-        // Look for "google.com" identity
-        let google_user_id = firebase_user
+        firebase_user
             .firebase
             .identities
             .get(GOOGLE_IDP_ID)
             .and_then(serde_json::Value::as_array)
             .and_then(|arr| arr.first())
             .and_then(serde_json::Value::as_str)
-            .ok_or(FirebaseIdpError::MissingIdpClaims {
-                provider: GOOGLE_IDP_NAME,
+            .filter(|s| !s.trim().is_empty())
+            .map(|id| Self(id.to_owned()))
+            .ok_or_else(|| {
+                FirebaseIdpError::MissingIdpClaims {
+                    provider: GOOGLE_IDP_NAME,
+                }
+                .into()
             })
-            .map_err(crate::Error::IdpError)
-            .map(|s| GoogleUserId(s.to_owned()))?;
-
-        Ok(google_user_id)
     }
 }
 
@@ -68,7 +85,7 @@ mod tests {
         FirebaseUser {
             iss: "https://securetoken.google.com/my-project".into(),
             aud: "my-project".into(),
-            sub: "firebase-subject-id".into(),
+            sub: "firebase-uid".into(),
             iat: 1_600_000_000,
             exp: 1_600_000_360,
             auth_time: 1_600_000_000,
@@ -80,6 +97,7 @@ mod tests {
             email_verified: Some(true),
             firebase: FirebaseProvider {
                 sign_in_provider: GOOGLE_IDP_ID.to_string(),
+                tenant: None,
                 identities,
             },
         }
@@ -91,7 +109,9 @@ mod tests {
         let result = GoogleUserId::try_from(&user);
 
         assert!(result.is_ok());
-        assert_eq!(result.unwrap().as_str(), "google-uid-123");
+        let id = result.unwrap();
+        assert_eq!(id.as_str(), "google-uid-123");
+        assert!(!format!("{id:?}").contains(id.as_str()));
     }
 
     #[test]
@@ -107,6 +127,12 @@ mod tests {
             Err(crate::Error::IdpError(FirebaseIdpError::MissingIdpClaims { provider }))
                 if provider == GOOGLE_IDP_NAME
         ));
+    }
+
+    #[test]
+    fn rejects_blank_google_id() {
+        let user = mock_firebase_user_with_google_id("  ");
+        assert!(GoogleUserId::try_from(&user).is_err());
     }
 
     #[test]

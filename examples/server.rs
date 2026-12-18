@@ -1,53 +1,30 @@
-//! Minimal Actix Web example demonstrating [`FirebaseUser`] extractor.
-//!
-//! This server exposes two endpoints:
-//! - `/protected`: Requires a valid Firebase ID token and returns the decoded user info.
-//! - `/whoami`: Returns user info if authenticated, or `"Anonymous"` otherwise.
-//!
-//! Firebase project ID can be set via the `FIREBASE_PROJECT_ID` environment variable,
-//! otherwise it falls back to "your-project-id" for testing purposes.
+//! Run with `FIREBASE_PROJECT_ID` set to the project that issued the ID token.
 
 use actix_firebase_auth::{FirebaseAuth, FirebaseUser};
-use actix_web::{get, web, App, HttpResponse, HttpServer, Responder};
-use std::env;
+use actix_web::{web, App, HttpServer};
+use std::{env, io};
+
+async fn protected(user: FirebaseUser) -> String {
+    user.sub
+}
 
 #[actix_web::main]
-async fn main() -> std::io::Result<()> {
-    // Read project ID from environment variable or fallback to a default for dev
-    let project_id = env::var("FIREBASE_PROJECT_ID")
-        .unwrap_or_else(|_| "your-project-id".to_string());
-
-    // Initialize Firebase Auth client (fetches public keys etc.)
-    let auth = match FirebaseAuth::new(&project_id).await {
-        Ok(auth) => auth,
-        Err(e) => {
-            eprintln!("Failed to initialize FirebaseAuth: {e}");
-            std::process::exit(1);
-        }
-    };
+async fn main() -> io::Result<()> {
+    let project = env::var("FIREBASE_PROJECT_ID").map_err(|e| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("set FIREBASE_PROJECT_ID: {e}"),
+        )
+    })?;
+    let auth = FirebaseAuth::new(project).await.map_err(io::Error::other)?;
+    let auth = web::Data::new(auth);
 
     HttpServer::new(move || {
         App::new()
-            .app_data(web::Data::new(auth.clone()))
-            .service(protected)
-            .service(whoami)
+            .app_data(auth.clone())
+            .route("/protected", web::get().to(protected))
     })
     .bind(("127.0.0.1", 8080))?
     .run()
     .await
-}
-
-/// Protected route — requires a valid Firebase ID token
-#[get("/protected")]
-async fn protected(user: FirebaseUser) -> impl Responder {
-    HttpResponse::Ok().json(user)
-}
-
-/// Returns the authenticated user's info, or null if unauthenticated
-#[get("/whoami")]
-async fn whoami(user: Option<FirebaseUser>) -> impl Responder {
-    match user {
-        Some(u) => HttpResponse::Ok().json(u),
-        None => HttpResponse::Ok().body("Anonymous"),
-    }
 }

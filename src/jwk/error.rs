@@ -1,57 +1,46 @@
 use thiserror::Error;
 
-pub(super) type VerificationResult<T> =
-    std::result::Result<T, VerificationError>;
-
-/// Errors that can occur during token verification.
+/// Reasons for rejecting a credential. Never includes the input token.
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum VerificationError {
-    /// The token signature could not be verified.
-    #[error("Invalid signature")]
+    /// The signature is missing or invalid.
+    #[error("invalid signature")]
     InvalidSignature,
-
-    /// The provided key algorithm is not supported or invalid.
-    #[error("Invalid key algorithm")]
+    /// The algorithm does not match the verifier mode.
+    #[error("invalid signing algorithm")]
     InvalidKeyAlgorithm,
-
-    /// The token format is invalid or could not be parsed.
-    #[error("Invalid token")]
+    /// Invalid JWT structure, claim values or application payload.
+    #[error("invalid Firebase ID token")]
     InvalidToken,
-
-    /// The token is missing the `kid` header.
-    #[error("Missing 'kid' header in token")]
+    /// A signed token must specify a key ID.
+    #[error("missing key ID")]
     NoKidHeader,
-
-    /// No matching key was found for the specified `kid`.
-    #[error("No matching public key found for 'kid'")]
+    /// The key ID is absent from the current Google key set.
+    #[error("unknown key ID")]
     NoMatchingKid,
-
-    /// Failed to decode or parse the public keys.
-    #[error("Could not decode public keys")]
-    CannotDecodePublicKeys,
-
-    /// Failed to Base64 decode JWT.
-    #[error("Could not decode public keys")]
-    CannotDecodeJwt(#[from] base64::DecodeError),
 }
 
-#[derive(Debug, thiserror::Error)]
+/// Errors acquiring or using Google's public signing keys.
+#[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum PublicKeysError {
-    #[error("failed to fetch public keys from the identity provider: {0}")]
-    FetchPublicKeys(reqwest::Error),
-
-    #[error("missing 'Cache-Control' header in the response")]
-    MissingCacheControlHeader,
-
-    #[error("the 'max-age' directive is present but empty")]
-    EmptyMaxAgeDirective,
-
-    #[error("the 'max-age' directive is not a valid number")]
-    InvalidMaxAgeValue,
-
-    #[error("no 'max-age' directive found in 'Cache-Control' header")]
-    MissingMaxAgeDirective,
-
-    #[error("failed to parse one or more public keys: {0}")]
-    PublicKeyParseError(reqwest::Error),
+    /// The HTTP client could not be built or the request failed.
+    #[error("public key request failed")]
+    FetchPublicKeys(#[from] reqwest::Error),
+    /// Google did not return a complete, successful response.
+    #[error("unexpected public key response status {0}")]
+    UnexpectedStatus(reqwest::StatusCode),
+    /// The response exceeded the size limit.
+    #[error("public key response too large")]
+    ResponseTooLarge,
+    /// The response did not contain a usable set of distinct RSA keys.
+    #[error("invalid public key set")]
+    InvalidKeySet,
+    /// The response lacked an unambiguous, positive cache lifetime.
+    #[error("invalid public key cache lifetime")]
+    InvalidLifetime,
+    /// No fresh snapshot is available.
+    #[error("public keys unavailable")]
+    Unavailable,
 }

@@ -31,78 +31,65 @@ on:
         type: boolean
       overwrite_tag:
         type: boolean
-env:
-  GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-  GPG_PRIVATE_KEY_PASSPHRASE: ${{ secrets.GPG_PRIVATE_KEY_PASSPHRASE }}
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   validate-input:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Validate input
-        id: regex-match
+      - name: Validate release inputs
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TYPE: ${{ inputs.release_type || 'none' }}
         run: |
-          text="${INPUT_VERSION}";
-          regex="^v([0-9]+)\.([0-9]+)\.([0-9]+)-?([[:alnum:]]*)\+?([0-9]*)$";
-          # Perform the regex match
-          if grep -qE "$regex" <<< "$text"; then
-              echo "match=true" >> "$GITHUB_OUTPUT";
-          else
-              echo "match=false" >> "$GITHUB_OUTPUT";
+          test "$GITHUB_REF_TYPE" = branch
+          case "$RELEASE_TYPE" in
+            none|patch|minor|major) ;;
+            *) echo "Invalid release type" >&2; exit 1 ;;
+          esac
+          if [[ -n "$INPUT_VERSION" ]]; then
+            pattern='^v[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.-]+)?([+][0-9A-Za-z.-]+)?$'
+            [[ "$INPUT_VERSION" =~ $pattern ]] || exit 1
           fi
-      - name: Fail if don't match regex
-        if: ${{ inputs.version && steps.regex-match.outputs.match == 'false' }}
-        run: |
-          echo "${{inputs.version}} doesn't match regex. Use a version similar to v3.1.4-alpha+159"
-          exit 1;
   get-version:
     needs: validate-input
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Repository
-        uses: actions/checkout@v4
-      - name: Install jql
-        if: ${{ !inputs.version }}
-        uses: taiki-e/install-action@v2
-        with:
-          tool: jql
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install cargo-bump
-        if: ${{ !inputs.version }}
-        uses: taiki-e/install-action@v2
+        if: ${{ !inputs.version && inputs.release_type && inputs.release_type != 'none' }}
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
         with:
           tool: cargo-bump
-      - name: Versions using None
-        id: none_version
-        if: ${{ !inputs.version && inputs.release_type == 'none' }}
+      - name: Resolve release version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TYPE: ${{ inputs.release_type || 'none' }}
         run: |
-          version=$(cargo metadata --format-version=1 --no-deps | jql '"packages"|>"version"<|[0]' --raw-string);
-          echo $version;
-          echo "crate_version=$version" >> "$GITHUB_OUTPUT";
-          normal_version=v$version
-          echo $normal_version;
-          echo "tag_version=$normal_version" >> "$GITHUB_OUTPUT";
-      - name: Versions using release_type
-        id: new_version
-        if: ${{ !inputs.version && inputs.release_type != 'none' }}
-        run: |
-          cargo bump ${{ inputs.release_type }};
-          version=$(cargo metadata --format-version=1 --no-deps | jql '"packages"|>"version"<|[0]' --raw-string);
-          echo $version;
-          echo "crate_version=$version" >> "$GITHUB_OUTPUT";
-          normal_version=v$version
-          echo $normal_version;
-          echo "tag_version=$normal_version" >> "$GITHUB_OUTPUT";
-      - name: Versions using tag
-        id: full_version
-        if: inputs.version
-        run: |
-          tag=${{inputs.version}};
-          echo $tag;
-          echo "crate_version=${tag##v} >> GITHUB_OUTPUT";
-          echo ${tag##v};
+          if [[ -n "$INPUT_VERSION" ]]; then
+            version="${INPUT_VERSION#v}"
+          else
+            if [[ "$RELEASE_TYPE" != none ]]; then
+              cargo bump "$RELEASE_TYPE"
+            fi
+            version=$(cargo metadata --format-version=1 --no-deps | jq -er '.packages[0].version')
+          fi
+          # Do not publish a pending minor or major release as a monthly patch.
+          if [[ "$RELEASE_TYPE" == patch && -z "$INPUT_VERSION" && -f CHANGELOG.md ]]; then
+            planned=$(awk '/^## [0-9]+[.][0-9]+[.][0-9]+$/ {print $2; exit}' CHANGELOG.md)
+            if [[ -n "$planned" && "$(printf '%s\n' "$planned" "$version" | sort -V | tail -1)" != "$version" ]]; then
+              echo "Changelog targets $planned. Refusing automatic patch $version." >&2
+              exit 1
+            fi
+          fi
+          echo "crate_version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag_version=v$version" >> "$GITHUB_OUTPUT"
     outputs:
-      new_tag_version: ${{ inputs.version || steps.new_version.outputs.tag_version || steps.none_version.outputs.tag_version }}
-      new_crate_version: ${{ steps.full_version.outputs.crate_version || steps.new_version.outputs.crate_version || steps.none_version.outputs.crate_version }}
+      new_tag_version: ${{ steps.version.outputs.tag_version }}
+      new_crate_version: ${{ steps.version.outputs.crate_version }}
   check-crate-type:
     uses: ./.github/workflows/crate_type.yaml
   run-ci:
@@ -119,59 +106,96 @@ jobs:
     with:
       bump-version: ${{ needs.get-version.outputs.new_crate_version }}
   bump-version:
-    needs: [get-version, cargo-semver-checks]
+    needs: [get-version, cargo-semver-checks, add-notice]
     uses: ./.github/workflows/bump_version.yaml
     with:
+      revision: ${{ needs.add-notice.outputs.revision || github.sha }}
       crate-version: ${{  needs.get-version.outputs.new_crate_version }}
     secrets: inherit
   update-attributions:
     needs: [get-version, bump-version]
     uses: ./.github/workflows/cargo_attribution.yaml
     with:
+      revision: ${{ needs.bump-version.outputs.revision }}
       commit_message: ${{ needs.get-version.outputs.new_crate_version }}
     secrets: inherit
-  create-tag:
+  qualify-package:
     needs: [get-version, update-attributions]
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.update-attributions.outputs.revision }}
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+      - name: Verify the release package before signing
+        env:
+          REVISION: ${{ needs.update-attributions.outputs.revision }}
+          VERSION: ${{ needs.get-version.outputs.new_crate_version }}
+        run: |
+          test "$(cargo metadata --format-version=1 --no-deps | jq -er '.packages[0].version')" = "$VERSION"
+          bash .github/scripts/check-package.sh "$REVISION"
+          cargo publish --locked --dry-run
+  create-tag:
+    needs: [get-version, update-attributions, qualify-package]
+    outputs:
+      revision: ${{ steps.verify.outputs.revision }}
+      tag_object: ${{ steps.verify.outputs.tag_object }}
+    env:
+      RELEASE_TAG: ${{ needs.get-version.outputs.new_tag_version }}
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Repository
-        uses: actions/checkout@v4
-      - run: git pull
-      - uses: mukunku/tag-exists-action@v1.6.0
-        if: ${{ inputs.overwrite_tag }}
-        id: check-tag-overwrite
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          tag: ${{  needs.get-version.outputs.new_tag_version }}
+          ref: ${{ needs.update-attributions.outputs.revision }}
+          fetch-depth: 0
+      - name: Check release manifest
+        env:
+          REVISION: ${{ needs.update-attributions.outputs.revision }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          version=$(cargo metadata --format-version=1 --no-deps | jq -er '.packages[0].version')
+          test "v$version" = "$RELEASE_TAG"
       - name: "Import GPG key"
         id: import-gpg
-        uses: crazy-max/ghaction-import-gpg@v6
+        uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6
         with:
-          gpg_private_key: ${{ env.GPG_PRIVATE_KEY }}
-          passphrase: ${{ env.GPG_PRIVATE_KEY_PASSPHRASE }}
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.GPG_PRIVATE_KEY_PASSPHRASE }}
           git_user_signingkey: true
           git_commit_gpgsign: true
-      - name: Delete tag
-        if: ${{ steps.check-tag-overwrite.outputs.exists == 'true' }}
+      - name: Sign and verify the release revision
+        id: verify
+        env:
+          OVERWRITE_TAG: ${{ inputs.overwrite_tag }}
         run: |
-          git fetch --tags
-          git tag -d ${{ needs.get-version.outputs.new_tag_version }}
-          git push -d origin ${{  needs.get-version.outputs.new_tag_version }}
-      - uses: mukunku/tag-exists-action@v1.6.0
-        id: check-tag
-        with:
-          tag: ${{ needs.get-version.outputs.new_tag_version}}
-      - name: Create tag
-        if: steps.check-tag.outputs.exists == 'false'
-        run: |
-          git tag -s ${{ needs.get-version.outputs.new_tag_version }} -m "chore: release ${{ needs.get-version.outputs.new_tag_version }}"
-          git push origin ${{  needs.get-version.outputs.new_tag_version}}
+          ref="refs/tags/$RELEASE_TAG"
+          revision=$(git rev-parse HEAD)
+          if ! git show-ref --verify --quiet "$ref"; then
+            git tag -s "$RELEASE_TAG" "$revision" -m "Release $RELEASE_TAG"
+            git push origin "$ref"
+          elif [[ "$OVERWRITE_TAG" == true ]]; then
+            previous=$(git rev-parse "$ref")
+            git tag -fs "$RELEASE_TAG" "$revision" -m "Release $RELEASE_TAG"
+            git push --force-with-lease="$ref:$previous" origin "$ref"
+          fi
+          signed_name=$(git verify-tag --format='%(tag)' "$ref")
+          test "$signed_name" = "$RELEASE_TAG"
+          echo "tag_object=$(git rev-parse "$ref^{tag}")" >> "$GITHUB_OUTPUT"
+          test "$(git rev-parse "$ref^{commit}")" = "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
   create-release:
     needs: [get-version, create-tag]
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Repository
-        uses: actions/checkout@v4
-      - uses: taiki-e/create-gh-release-action@v1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.create-tag.outputs.revision }}
+      - uses: taiki-e/create-gh-release-action@045e5c0ed9c50cc1f96de7e891a09ad3daea245f # v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           changelog: CHANGELOG.md
@@ -197,19 +221,19 @@ jobs:
           - {os: macos-latest, target: aarch64-apple-darwin, cross: false}
     steps:
       - name: Fetch Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.get-version.outputs.new_tag_version }}
       - name: Install stable toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
         with:
           target: ${{ matrix.target }}
       - name: Install cross-compilation tools
-        if: ${{ matrix.cross }} == 'true'
-        uses: taiki-e/setup-cross-toolchain-action@v1
+        if: ${{ matrix.cross }}
+        uses: taiki-e/setup-cross-toolchain-action@be8cad6b026df20e8391bf21ae06f34a569cf34a # v1
         with:
           target: ${{ matrix.target }}
-      - uses: taiki-e/upload-rust-binary-action@v1
+      - uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1
         with:
           bin: ${{ github.event.repository.name }}
           target: ${{ matrix.target }}
@@ -219,7 +243,12 @@ jobs:
           ref: refs/tags/${{  needs.get-version.outputs.new_tag_version }}
           checksum: sha256
   publish-crate:
-    needs: [create-tag]
+    needs: [get-version, create-tag]
     if: ${{ inputs.publish }}
     uses: ./.github/workflows/publish.yaml
-    secrets: inherit
+    with:
+      revision: ${{ needs.create-tag.outputs.revision }}
+      tag: ${{ needs.get-version.outputs.new_tag_version }}
+      tag_object: ${{ needs.create-tag.outputs.tag_object }}
+    secrets:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

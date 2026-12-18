@@ -1,36 +1,69 @@
 name: Publish
 on:
   workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      tag_object:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+    secrets:
+      CARGO_REGISTRY_TOKEN:
+        required: true
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  check-secret-existence:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Get secret
-        id: secret
-        run: |
-          token=${{ secrets.CARGO_REGISTRY_TOKEN != '' }};
-          echo "token_exists=$token" >> "$GITHUB_OUTPUT";
-      - name: print if skip publish-crate
-        if: ${{ steps.secret.outputs.token_exists == 'false' }}
-        run: |
-          echo "add secrets.CARGO_REGISTRY_TOKEN to your github repo";
-    outputs:
-      secret_exists: ${{ steps.secret.outputs.token_exists }}
   publish-crate:
-    needs: [check-secret-existence]
-    if: ${{ needs.check-secret-existence.outputs.secret_exists == 'true' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch Repository
-        uses: actions/checkout@v4
-      - run: git pull
-      - name: Install stable toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-      - name: Cargo Publish
-        uses: katyo/publish-crates@v2
+      - name: Check out the release commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          registry-token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          ignore-unpublished-changes: true
+          ref: ${{ inputs.revision || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install stable toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+      - name: Check tag, revision and package version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          REVISION: ${{ inputs.revision || github.sha }}
+          SIGNED_OBJECT: ${{ inputs.tag_object }}
+          MANUAL: ${{ !inputs.revision }}
+        run: |
+          if [[ "$MANUAL" == true && "$GITHUB_REF_TYPE" != tag ]]; then
+            echo "Select a release tag for manual publication." >&2
+            exit 1
+          fi
+          version=$(cargo metadata --format-version=1 --no-deps | jq -er '.packages[0].version')
+          test "$RELEASE_TAG" = "v$version"
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$REVISION"
+          if [[ "$MANUAL" != true ]]; then
+            test "$(git rev-parse "refs/tags/$RELEASE_TAG^{tag}")" = "$SIGNED_OBJECT"
+          fi
+      - name: Verify the selected tag for standalone publication
+        if: ${{ !inputs.revision }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          object=$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{tag}")
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" |
+            jq -e --arg sha "$GITHUB_SHA" --arg tag "$GITHUB_REF_NAME" '
+              .verification.verified and .tag == $tag and
+              .object.type == "commit" and .object.sha == $sha'
+      - name: Verify the tagged package
+        env:
+          REVISION: ${{ inputs.revision || github.sha }}
+        run: |
+          bash .github/scripts/check-package.sh "$REVISION"
+          cargo publish --locked --dry-run
+      - name: Publish crate
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --locked

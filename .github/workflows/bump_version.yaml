@@ -46,7 +46,10 @@ jobs:
           VERSION: ${{ inputs.crate-version }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.-]+)?([+][0-9A-Za-z.-]+)?$ ]]
-          cargo bump "$VERSION"
+          current=$(cargo metadata --format-version=1 --no-deps | jq -er '.packages[0].version')
+          if [[ "$VERSION" != "$current" ]]; then
+            cargo bump "$VERSION"
+          fi
       - name: "Import GPG key"
         id: import-gpg
         uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6

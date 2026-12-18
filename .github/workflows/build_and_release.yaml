@@ -174,18 +174,22 @@ jobs:
         run: |
           ref="refs/tags/$RELEASE_TAG"
           revision=$(git rev-parse HEAD)
-          if ! git show-ref --verify --quiet "$ref"; then
+          previous=$(git rev-parse --verify --quiet "$ref" || true)
+          if [[ -n "$previous" && "$OVERWRITE_TAG" == true ]]; then
+            git tag -d "$RELEASE_TAG"
+          fi
+          if [[ -z "$previous" || "$OVERWRITE_TAG" == true ]]; then
             git tag -s "$RELEASE_TAG" "$revision" -m "Release $RELEASE_TAG"
-            git push origin "$ref"
-          elif [[ "$OVERWRITE_TAG" == true ]]; then
-            previous=$(git rev-parse "$ref")
-            git tag -fs "$RELEASE_TAG" "$revision" -m "Release $RELEASE_TAG"
-            git push --force-with-lease="$ref:$previous" origin "$ref"
           fi
           signed_name=$(git verify-tag --format='%(tag)' "$ref")
           test "$signed_name" = "$RELEASE_TAG"
-          echo "tag_object=$(git rev-parse "$ref^{tag}")" >> "$GITHUB_OUTPUT"
           test "$(git rev-parse "$ref^{commit}")" = "$revision"
+          object=$(git rev-parse "$ref^{tag}")
+          if [[ "$object" != "$previous" ]]; then
+            # Replace only the tag we inspected. An empty lease requires a new tag.
+            git push --force-with-lease="$ref:$previous" origin "$ref"
+          fi
+          echo "tag_object=$object" >> "$GITHUB_OUTPUT"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
   create-release:
     needs: [get-version, create-tag]

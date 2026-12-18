@@ -80,7 +80,14 @@ impl FirebaseAuth {
         }
         let runtime =
             Handle::try_current().map_err(|_| Error::MissingRuntime)?;
-        let client = reqwest::Client::builder()
+        // Select the backend explicitly even if another dependency enables
+        // additional reqwest features. Keep native TLS as the default.
+        let builder = reqwest::Client::builder();
+        #[cfg(feature = "openssl")]
+        let builder = builder.tls_backend_native();
+        #[cfg(all(feature = "rustls", not(feature = "openssl")))]
+        let builder = builder.tls_backend_rustls();
+        let client = builder
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(10))

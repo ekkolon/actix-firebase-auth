@@ -106,6 +106,31 @@ async fn verifies_firebase_user_and_custom_payload() {
 }
 
 #[tokio::test]
+async fn verifies_and_round_trips_typed_profile_claims() {
+    let auth = auth();
+    let mut body = claims();
+    body["email"] = json!("alice+test@example.com");
+    body["picture"] = json!("https://example.com/alice.png");
+    let token = signed(HEADER, &body.to_string());
+    let user = auth.verify::<FirebaseUser>(&token).unwrap();
+    let profile = serde_json::to_value(user).unwrap();
+    assert_eq!(profile["email"], body["email"]);
+    assert_eq!(profile["picture"], body["picture"]);
+
+    for (name, invalid) in
+        [("email", "missing-domain@"), ("picture", "relative/path")]
+    {
+        let mut malformed = body.clone();
+        malformed[name] = json!(invalid);
+        let token = signed(HEADER, &malformed.to_string());
+        assert!(matches!(
+            auth.verify::<FirebaseUser>(&token),
+            Err(Error::VerificationError(VerificationError::InvalidToken))
+        ));
+    }
+}
+
+#[tokio::test]
 async fn required_claims_are_independent_of_output_type() {
     let auth = auth();
     for name in ["aud", "iss", "exp", "iat", "auth_time", "sub"] {

@@ -19,6 +19,10 @@ jobs:
         uses: actions/checkout@v4
       - name: Install stable toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
+      - name: Show resolved library features
+        run: |
+          cargo tree --edges normal --depth 1 --format '{p} [{f}]'
+          cargo tree --edges normal --depth 1 --format '{p} [{f}]' --no-default-features --features rustls
       - name: cargo build
         run: cargo b --workspace --all-targets --all-features
       - name: Verify packaged sources

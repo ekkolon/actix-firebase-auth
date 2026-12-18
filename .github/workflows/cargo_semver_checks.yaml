@@ -47,7 +47,6 @@ jobs:
           if git rev-parse --verify "refs/tags/$tag" >/dev/null 2>&1; then
             echo "tag: $tag"
             echo "tag exists."
-            echo "tag=$tag" >> "$GITHUB_OUTPUT";
             previous_tag=$(git tag --list --sort=version:refname | grep -Fx -B1 "$tag" | head -n1);
             echo "previous_tag: $previous_tag";
             # Skip semver-checks if tags are equal
@@ -70,7 +69,6 @@ jobs:
         run: echo "No previous tag or target version was selected."
     outputs:
       baseline: ${{ steps.get_baseline_hash.outputs.baseline }}
-      tag: ${{ steps.get_baseline_hash.outputs.tag }}
   cargo-semver-checks:
     needs: [check-if-lib, get-baseline]
     if: ${{ needs.check-if-lib.outputs.is_lib == 'true' && needs.get-baseline.outputs.baseline != '' && (inputs.bump-version != '' || inputs.release_type != 'none') }}
@@ -80,7 +78,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ needs.get-baseline.outputs.tag || github.sha }}
+          # A replacement release must check the new source, even if the tag exists.
+          ref: ${{ github.sha }}
       - name: Install stable toolchain
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
       - name: Install cargo-bump
@@ -90,7 +89,11 @@ jobs:
       - name: Run cargo bump
         env:
           VERSION: ${{ inputs.bump-version || inputs.release_type }}
-        run: cargo bump "$VERSION"
+        run: |
+          current=$(cargo metadata --format-version=1 --no-deps | jq -er '.packages[0].version')
+          if [[ "$VERSION" != "$current" ]]; then
+            cargo bump "$VERSION"
+          fi
       - name: Install cargo-semver-checks
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
         with:

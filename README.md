@@ -13,8 +13,9 @@ Requires Rust 1.89 or later and Actix Web 4.
 cargo add actix-web@4 actix-firebase-auth
 ```
 
-The default `openssl` feature uses the platform's native TLS backend.
-For Rustls, use these commands instead.
+The default `openssl` feature uses the platform's native TLS backend for
+signing key downloads. It takes precedence if both TLS features are enabled.
+To use Rustls, disable the default features.
 
 ```sh
 cargo add actix-web@4

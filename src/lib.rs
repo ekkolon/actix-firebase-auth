@@ -38,7 +38,8 @@
 //!
 //! # Cargo features
 //!
-//! - `openssl` (default) enables reqwest's native TLS backend.
+//! - `openssl` (default) selects native TLS, including when both TLS
+//!   features are enabled.
 //! - `rustls` enables Rustls. Disable default features to select it alone.
 //! - `emulator` adds an offline constructor for unsigned tokens in local tests.
 //! - `idp-google` adds `GoogleUserId` for linked Google accounts and enables

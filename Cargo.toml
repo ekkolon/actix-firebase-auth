@@ -26,8 +26,8 @@ all-features = true
 default = ["openssl"]
 emulator = []
 
-openssl = ["reqwest/default-tls"]
-rustls = ["reqwest/rustls-tls"]
+openssl = ["reqwest/native-tls-no-alpn"]
+rustls = ["reqwest/rustls"]
 
 # Enables support for extracting Google IDP info from Firebase ID tokens
 idp-google = ["idp"]
@@ -40,21 +40,21 @@ path = "examples/server.rs"
 
 [dependencies]
 actix-web = { version = "4", default-features = false }
-base64 = "0.22.1"
-email_address = "0.2.9"
-jsonwebtoken = { version = "10.3.0", default-features = false, features = ["aws_lc_rs"] }
-reqwest = { version = "0.12.19", default-features = false }
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
-thiserror = "2"
-tokio = { version = "1", features = ["rt", "time"] }
-tracing = "0.1.41"
+base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+email_address = { version = "0.3.0", default-features = false, features = ["serde_support"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
+reqwest = { version = "0.13.5", default-features = false }
+serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["alloc", "raw_value"] }
+thiserror = { version = "2", default-features = false }
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
+tracing = { version = "0.1.41", default-features = false, features = ["std"] }
 url = { version = "2.5.4", default-features = false, features = ["serde"] }
 
 [dev-dependencies]
 actix-web = { version = "4", default-features = false, features = ["macros"] }
-openssl = "0.10.73"
-tokio = { version = "1", features = ["macros", "test-util", "net", "io-util"] }
+openssl = { version = "0.10.73", default-features = false }
+tokio = { version = "1", default-features = false, features = ["macros", "test-util", "net", "io-util"] }
 
 # https://doc.rust-lang.org/cargo/reference/profiles.html
 [profile.release]

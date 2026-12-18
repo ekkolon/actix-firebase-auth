@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `FirebaseUser::email` now uses `email_address` 0.3. Update your dependency
+  if you construct or pass this field as an `EmailAddress`.
+- `PublicKeysError::FetchPublicKeys` now wraps `reqwest::Error` from reqwest
+  0.13. The default `openssl` feature still selects native TLS. Rustls uses
+  the platform certificate verifier.
+- Update `jsonwebtoken` to 12 and `base64` to 0.23. RS256 verification
+  continues to use AWS-LC.
+
 ## 0.7.0
 
 ### Upgrading from 0.6

@@ -154,15 +154,6 @@ repository = "https://github.com/aws/aws-lc-rs"
 
 [[dependencies]]
 name = "base64"
-version = "0.22.1"
-description = "encodes and decodes base64 as bytes or utf8"
-license = "MIT OR Apache-2.0"
-notices = ["Copyright (c) 2015 Alice Maz"]
-authors = ["Marshall Pierce <marshall@mpierce.org>"]
-repository = "https://github.com/marshallpierce/rust-base64"
-
-[[dependencies]]
-name = "base64"
 version = "0.23.1"
 description = "encodes and decodes base64 as bytes or utf8"
 license = "MIT OR Apache-2.0"
@@ -335,7 +326,7 @@ homepage = "https://lib.rs/crates/dunce"
 
 [[dependencies]]
 name = "email_address"
-version = "0.2.10"
+version = "0.3.0"
 description = "A Rust crate providing an implementation of an RFC-compliant `EmailAddress` newtype. "
 license = "MIT OR Apache-2.0"
 notices = ["Copyright 2025 Simon Johnston <johnstonskj@gmail.com>"]
@@ -493,18 +484,6 @@ notices = [
 ]
 repository = "https://github.com/rust-lang/futures-rs"
 homepage = "https://rust-lang.github.io/futures-rs"
-
-[[dependencies]]
-name = "getrandom"
-version = "0.2.17"
-description = "A small cross-platform library for retrieving random data from system source"
-license = "MIT OR Apache-2.0"
-notices = [
-  "Copyright (c) 2014 The Rust Project Developers",
-  "Copyright (c) 2018-2024 The rust-random Project Developers",
-]
-authors = ["The Rand Project Developers"]
-repository = "https://github.com/rust-random/getrandom"
 
 [[dependencies]]
 name = "getrandom"
@@ -780,7 +759,7 @@ homepage = "https://wasm-bindgen.github.io/wasm-bindgen/"
 
 [[dependencies]]
 name = "jsonwebtoken"
-version = "10.4.0"
+version = "12.0.0"
 description = "Create and decode JWTs in a strongly typed way."
 license = "MIT"
 notices = ["Copyright (c) 2015 Vincent Prouillet"]
@@ -1068,17 +1047,12 @@ homepage = "https://github.com/r-efi/r-efi/wiki"
 
 [[dependencies]]
 name = "rand_core"
-version = "0.6.4"
-description = """
-Core random number generator traits and tools for implementation.
-"""
+version = "0.10.1"
+description = "Core random number generation traits and tools for implementation."
 license = "MIT OR Apache-2.0"
-notices = [
-  "Copyright (c) 2014 The Rust Project Developers",
-  "Copyright 2018 Developers of the Rand project",
-]
-authors = ["The Rand Project Developers", "The Rust Project Developers"]
-repository = "https://github.com/rust-random/rand"
+notices = ["Copyright (c) 2018-2026 The Rand Project Developers"]
+authors = ["The Rand Project Developers"]
+repository = "https://github.com/rust-random/rand_core"
 homepage = "https://rust-random.github.io/book"
 
 [[dependencies]]
@@ -1104,11 +1078,11 @@ homepage = "https://github.com/rust-lang/regex/tree/master/regex-lite"
 
 [[dependencies]]
 name = "reqwest"
-version = "0.12.28"
+version = "0.13.5"
 description = "higher level HTTP client library"
 license = "MIT OR Apache-2.0"
 notices = [
-  "Copyright (c) 2016-2025 Sean McArthur",
+  "Copyright (c) 2016-2026 Sean McArthur",
   "Copyright 2016 Sean McArthur",
 ]
 authors = ["Sean McArthur <sean@seanmonstar.com>"]
@@ -1311,12 +1285,12 @@ repository = "https://github.com/vorner/signal-hook"
 
 [[dependencies]]
 name = "signature"
-version = "2.2.0"
+version = "3.0.0"
 description = "Traits for cryptographic signature algorithms (e.g. ECDSA, Ed25519)"
 license = "Apache-2.0 OR MIT"
-notices = ["Copyright (c) 2018-2023 RustCrypto Developers"]
+notices = ["Copyright (c) 2018-2026 RustCrypto Developers"]
 authors = ["RustCrypto Developers"]
-repository = "https://github.com/RustCrypto/traits/tree/master/signature"
+repository = "https://github.com/RustCrypto/traits"
 
 [[dependencies]]
 name = "simdutf8"
